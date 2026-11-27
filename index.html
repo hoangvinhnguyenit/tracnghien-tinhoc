@@ -32,16 +32,18 @@ button:disabled{opacity:.4;cursor:default}
 .score{font-size:3rem;font-weight:700;color:var(--ac);line-height:1.1}
 .tag{display:inline-block;font-size:.78rem;background:var(--acs);color:var(--ac);padding:2px 10px;border-radius:99px;margin-bottom:10px}
 .ex{background:var(--acs);border-radius:10px;padding:10px 12px;font-size:.92rem;margin-top:8px}
-.hide{display:none}.rq{padding:12px 0;border-top:1px solid var(--br)}.rq .opt{cursor:default;margin:0 0 6px;padding:8px 12px}.rq .opt.sel{background:var(--acs);border-color:var(--ac)}body.ex{-webkit-user-select:none;user-select:none}#tm{font-variant-numeric:tabular-nums;color:var(--ac)}#tm.low{color:var(--no)}
+.hide{display:none}#camw{position:fixed;right:10px;bottom:10px;z-index:9;width:112px;border:2px solid var(--ok);border-radius:10px;overflow:hidden;background:#000}#camw video{display:block;width:100%;transform:scaleX(-1)}#camw span{position:absolute;left:4px;top:2px;font-size:11px;color:#fff;background:#b42318;border-radius:6px;padding:0 5px}.rq{padding:12px 0;border-top:1px solid var(--br)}.rq .opt{cursor:default;margin:0 0 6px;padding:8px 12px}.rq .opt.sel{background:var(--acs);border-color:var(--ac)}body.ex{-webkit-user-select:none;user-select:none}#tm{font-variant-numeric:tabular-nums;color:var(--ac)}#tm.low{color:var(--no)}
 </style>
 </head>
 <body>
+<div id="camw" class="hide"><video id="cam" muted playsinline autoplay></video><span>● CAMERA</span></div>
 <div class="w">
 <div id="start" class="card">
 <h1>Trắc nghiệm Tin học văn phòng</h1>
 <p class="mu">Kiến thức chung · MS Word · MS Excel · MS PowerPoint 2016</p>
 <p>Mỗi lần làm gồm 60 câu chọn ngẫu nhiên từ ngân hàng 159 câu, điểm tính theo thang 10. Thời gian làm bài là 45 phút, hết giờ bài sẽ tự động nộp. Bạn có thể quay lại sửa đáp án trước khi nộp, xem lại bài làm (đáp án đúng/sai) sau khi nộp và làm lại không giới hạn số lần, mỗi lần là bộ đề mới.</p>
 <p class="mu" style="color:var(--no)">Quy định: trong lúc làm bài, nếu chuyển tab, rời khỏi cửa sổ, chụp màn hình, sao chép nội dung hoặc mở công cụ nhà phát triển thì bài thi sẽ bị khóa và nộp tự động với các câu đã làm.</p>
+<p class="mu" style="color:var(--no)">Yêu cầu camera: bạn phải cho phép và giữ camera bật trong suốt thời gian làm bài. Nếu không cấp quyền thì không thể bắt đầu; nếu tắt hoặc mất camera khi đang làm, bài sẽ bị nộp ngay và tính 0 điểm. Hình ảnh chỉ hiển thị trên máy bạn, không được ghi lại hay gửi đi.</p><p id="cerr" style="color:var(--no);font-weight:600"></p>
 <button class="p" onclick="startQuiz()">Bắt đầu làm bài</button>
 </div>
 
@@ -65,7 +67,7 @@ button:disabled{opacity:.4;cursor:default}
 <div class="card" style="text-align:center">
 <div class="mu">Kết quả của bạn</div>
 <div class="score" id="sc"></div>
-<p id="detail"></p><p id="rank" class="mu"></p><p id="lk" style="color:var(--no);font-weight:600"></p><button class="p" onclick="startQuiz()">Làm lại (bộ đề mới)</button>
+<p id="detail"></p><p id="rank" class="mu"></p><p id="lk" style="color:var(--no);font-weight:600"></p><p id="cerr2" style="color:var(--no);font-weight:600"></p><button class="p" onclick="startQuiz()">Làm lại (bộ đề mới)</button>
 
 </div>
 <div class="card"><h2>Xem lại bài làm</h2><div class="row" style="justify-content:flex-start;margin-bottom:12px"><button id="fa" class="p" onclick="rvf(0)">Tất cả</button><button id="fw" onclick="rvf(1)">Chỉ câu sai / bỏ trống</button></div><div id="rv"></div></div>
@@ -80,12 +82,27 @@ const L=["A","B","C","D"];
 let Q=[],ans=[],cur=0,done=false;
 const $=id=>document.getElementById(id);
 function shuf(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function startQuiz(){
+let cam=null,camT=null,zero=false;
+async function getCam(){
+ stopCam();
+ try{cam=await navigator.mediaDevices.getUserMedia({video:true,audio:false})}
+ catch(e){cam=null;["cerr","cerr2"].forEach(i=>$(i).textContent="Cần cho phép truy cập camera để làm bài. Hãy bật camera, cấp quyền cho trang rồi thử lại.");return false}
+ ["cerr","cerr2"].forEach(i=>$(i).textContent="");
+ const v=$("cam");v.srcObject=cam;v.play().catch(()=>{});$("camw").classList.remove("hide");
+ const t=cam.getVideoTracks()[0];let bad=0;
+ t.onended=camOff;
+ camT=setInterval(()=>{if(t.readyState!=="live"||!t.enabled||t.muted)bad++;else bad=0;if(bad>=3)camOff()},1000);
+ return true;
+}
+function stopCam(){clearInterval(camT);if(cam){cam.getTracks().forEach(t=>{t.onended=null;t.stop()});cam=null}$("camw").classList.add("hide")}
+function camOff(){if(!active||done)return;zero=true;lk="tắt hoặc mất camera";finish()}
+async function startQuiz(){
+ if(!await getCam())return;zero=false;
  Q=shuf(D).slice(0,N).map(d=>{const o=shuf(d.slice(2).map((t,i)=>({t,c:i===0})));return{tag:d[0],q:d[1],o:o.map(x=>x.t),c:o.findIndex(x=>x.c)}});
  ans=Q.map(()=>-1);cur=0;done=false;lk="";T0=Date.now();save();begin();
 }
-const KEY="tn_office_v2",LIMIT=45*60*1000,N=60;let T0=0,timer=null,active=false,leaving=false,lk="";
-function save(){try{localStorage.setItem(KEY,JSON.stringify({Q,ans,T0,done,lk}))}catch(e){}}
+const KEY="tn_office_v3",LIMIT=45*60*1000,N=60;let T0=0,timer=null,active=false,leaving=false,lk="";
+function save(){try{localStorage.setItem(KEY,JSON.stringify({Q,ans,T0,done,lk,zero}))}catch(e){}}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}}
 function begin(){
  active=true;document.body.classList.add("ex");
@@ -116,16 +133,16 @@ function submitQuiz(){
  if(un&&!window._cf){window._cf=1;$("warn").textContent="Bạn còn "+un+" câu chưa trả lời. Bấm Nộp bài lần nữa để xác nhận.";return}
  finish();
 }
-function finish(){active=false;document.body.classList.remove("ex");done=true;clearInterval(timer);save();showResult()}
+function finish(){active=false;stopCam();document.body.classList.remove("ex");done=true;clearInterval(timer);save();showResult()}
 function showResult(){
  const un=ans.filter(x=>x<0).length;
  let ok=0;Q.forEach((q,i)=>{if(ans[i]===q.c)ok++});
- const pts=ok*10/Q.length;
+ const pts=zero?0:ok*10/Q.length;
  $("sc").textContent=(Math.round(pts*100)/100).toString().replace(".",",")+" / 10";
  $("detail").textContent="Đúng "+ok+" / "+Q.length+" câu · Sai "+(Q.length-ok-un)+" · Bỏ trống "+un;
  $("rank").textContent=pts>=8.5?"Xếp loại: Giỏi":pts>=7?"Xếp loại: Khá":pts>=5?"Xếp loại: Trung bình":"Chưa đạt – hãy ôn lại và thử lại nhé!";
  $("quiz").classList.add("hide");$("result").classList.remove("hide");
- $("lk").textContent=lk?"⚠ Bài thi đã bị khóa và nộp tự động do vi phạm: "+lk+".":"";
+ $("lk").textContent=lk?"⚠ Bài thi đã bị khóa và nộp tự động do vi phạm: "+lk+"."+(zero?" Bài bị tính 0 điểm.":""):"";
  rvf(0);window.scrollTo(0,0);
 }
 function rvf(w){
@@ -154,8 +171,8 @@ document.addEventListener("keydown",e=>{if(!active)return;shot(e);const k=(e.key
 ["copy","cut"].forEach(t=>document.addEventListener(t,e=>{if(active){e.preventDefault();lock("sao chép nội dung")}}));
 document.addEventListener("contextmenu",e=>{if(active)e.preventDefault()});
 document.addEventListener("dragstart",e=>{if(active)e.preventDefault()});
-(function(){const s=load();if(s&&s.Q&&s.Q.length){Q=s.Q;ans=s.ans;T0=s.T0;done=s.done;lk=s.lk||"";cur=0;
- if(done){$("start").classList.add("hide");$("quiz").classList.add("hide");$("result").classList.remove("hide");showResult()}else begin()}})();
+(function(){const s=load();if(s&&s.Q&&s.Q.length){Q=s.Q;ans=s.ans;T0=s.T0;done=s.done;lk=s.lk||"";zero=!!s.zero;cur=0;
+ if(done){$("start").classList.add("hide");$("quiz").classList.add("hide");$("result").classList.remove("hide");showResult()}else{getCam().then(ok=>{if(ok)begin();else{zero=true;lk="không bật camera khi tiếp tục bài";$("start").classList.add("hide");finish()}})}}})();
 </script>
 </body>
 </html>
